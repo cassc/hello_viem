@@ -1,6 +1,9 @@
 import crypto from 'crypto'
 import fs from 'fs/promises'
 import path from 'path'
+import { keccak256 } from 'viem'
+
+const bufferToPrefixedHex = (buffer) => `0x${Buffer.from(buffer).toString('hex')}`
 
 class KeystoreUtils {
     /**
@@ -34,9 +37,8 @@ class KeystoreUtils {
             ])
             
             // 5. 计算 MAC
-            const mac = crypto.createHash('sha3-256')
-                .update(Buffer.concat([derivedKey.slice(16, 32), ciphertext]))
-                .digest()
+            const macSource = Buffer.concat([derivedKey.slice(16, 32), ciphertext])
+            const mac = keccak256(bufferToPrefixedHex(macSource)).slice(2)
             
             // 6. 返回 KeyStore 对象
             return {
@@ -52,7 +54,7 @@ class KeystoreUtils {
                         r: 8,
                         salt: salt.toString('hex')
                     },
-                    mac: mac.toString('hex')
+                    mac
                 },
                 id: crypto.randomUUID(),
                 version: 3
@@ -91,11 +93,10 @@ class KeystoreUtils {
             )
             
             // 3. 验证 MAC
-            const calculatedMac = crypto.createHash('sha3-256')
-                .update(Buffer.concat([derivedKey.slice(16, 32), Buffer.from(ciphertext, 'hex')]))
-                .digest()
+            const macCheckSource = Buffer.concat([derivedKey.slice(16, 32), Buffer.from(ciphertext, 'hex')])
+            const calculatedMac = keccak256(bufferToPrefixedHex(macCheckSource)).slice(2)
             
-            if (calculatedMac.toString('hex') !== mac) {
+            if (calculatedMac !== mac) {
                 throw new Error('密码错误或 KeyStore 文件已损坏')
             }
             

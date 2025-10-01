@@ -3,8 +3,8 @@ import { prepareTransactionRequest } from 'viem/actions'
 import { foundry } from 'viem/chains'
 import { createPublicClient, type PublicClient, type WalletClient } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import { readFileSync, readdirSync, statSync } from 'fs'
+import { isAbsolute, join, resolve } from 'path'
 import dotenv from 'dotenv'
 import { Wallet } from '@ethersproject/wallet'
 
@@ -21,7 +21,27 @@ async function sendTransactionWithKeystore(): Promise<Hash> {
     }
 
     // 2. 读取 keystore 文件
-    const keystoreContent = readFileSync(join(process.cwd(), keystorePath), 'utf-8')
+    const resolvedKeystorePath = isAbsolute(keystorePath) ? keystorePath : resolve(process.cwd(), keystorePath)
+    const keystoreFilePath = (() => {
+      try {
+        const stats = statSync(resolvedKeystorePath)
+        if (stats.isDirectory()) {
+          const candidates = readdirSync(resolvedKeystorePath).filter((file) => file.endsWith('.json'))
+          if (candidates.length === 1) {
+            return join(resolvedKeystorePath, candidates[0])
+          }
+          throw new Error('提供的 KEYSTORE_PATH 是一个目录，请使用包含单个 JSON 文件的目录或直接指向文件')
+        }
+        return resolvedKeystorePath
+      } catch (statError) {
+        if (statError && typeof statError === 'object' && 'code' in statError && statError.code === 'ENOENT') {
+          throw new Error(`找不到 keystore 文件或目录: ${resolvedKeystorePath}`)
+        }
+        throw statError
+      }
+    })()
+
+    const keystoreContent = readFileSync(keystoreFilePath, 'utf-8')
     const keystore = JSON.parse(keystoreContent)
 
     // 3. 使用 ethers.js 的 Wallet 来解密 keystore
